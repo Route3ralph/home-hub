@@ -2238,6 +2238,95 @@ const emailOf = (req) => {
     await page.context().close();
   }
 
+  // Bars or Days (docs/v1.3-homework.md §41, no migration): the same days as columns, today first, remembered on this device
+  {
+    const readDays = (page) => page.evaluate(() => {
+      const root = document.querySelector('[data-sec="timeline"] .hw-days');
+      if (!root) return null;
+      const t = (x) => x.textContent.replace(/\s+/g, ' ').trim();
+      return {
+        week: root.classList.contains('is-week'), label: root.getAttribute('aria-label'),
+        cols: [...root.querySelectorAll(':scope > .hw-dy')].map((c) => ({
+          h: t(c.querySelector('.hw-dy-h')), today: c.classList.contains('is-today'), earlier: c.classList.contains('is-earlier'),
+          items: [...c.querySelectorAll('.hw-dy-item')].map((a) => `${t(a.querySelector('.hw-dy-t'))}${a.classList.contains('is-late') ? ' [late]' : ''}${a.classList.contains('is-done') ? ' [done]' : ''}`),
+          hrefs: [...c.querySelectorAll('.hw-dy-item')].map((a) => a.getAttribute('href')), none: !!c.querySelector('.hw-dy-none'),
+        })),
+      };
+    });
+    const views = (page) => page.$$eval('[data-sec="timeline"] .hw-tl-view', (bs) => bs.map((b) => `${b.textContent.trim()}:${b.getAttribute('aria-pressed')}`));
+    ({ page, db, log } = await open({ label: 'timeline-days', db: timelineDb() }));
+    check('Bars | Days beside the range, on Bars; the bars as before', same(await views(page), ['Bars:true', 'Days:false']) && !!(await page.$(TL)) && !(await page.$('.hw-days')),
+      JSON.stringify(await views(page)));
+    await page.selectOption('[data-sec="timeline"] select[name="tl-range"]', '7');
+    await sleep(200);
+    await page.click('[data-sec="timeline"] [data-act="tl-view"][data-view="days"]');
+    await sleep(200);
+    let dv = await readDays(page);
+    const heads = dv ? dv.cols.map((c) => c.h) : [];
+    check('Days on Next week: no bars; an Earlier column, then 7 days from today, "Today · Thu Nov 5", "Tomorrow · Fri Nov 6", then Sat Nov 7 to Wed Nov 11',
+      !!dv && !(await page.$(TL)) && dv.week && dv.label === 'Day by day' && same(await views(page), ['Bars:false', 'Days:true'])
+      && same(heads, ['Earlier, not done', 'Today · Thu Nov 5', 'Tomorrow · Fri Nov 6', 'Sat Nov 7', 'Sun Nov 8', 'Mon Nov 9', 'Tue Nov 10', 'Wed Nov 11'])
+      && dv.cols[0].earlier && dv.cols[1].today && dv.cols.filter((c) => c.today).length === 1, JSON.stringify(heads));
+    const colOf = (h) => (dv.cols.find((c) => c.h === h) || {});
+    check('Earlier: the late book list ("Was due Tue") and its step not done, in red, each a link to the book list',
+      same(colOf('Earlier, not done').items.slice(0, 2), ['Was due Tue: Book list [late]', 'Write down 5 books 20 min [late]'])
+      && colOf('Earlier, not done').hrefs.slice(0, 2).every((h) => h === `#/homework/${BOOKS}`), JSON.stringify(colOf('Earlier, not done')));
+    check('the essay\'s steps on their days, each with its minutes and a link to the essay',
+      colOf('Mon Nov 9').items.includes('Copy the requirements into your notes 10 min') && colOf('Tue Nov 10').items.includes('Outline 20 min')
+      && colOf('Wed Nov 11').items.includes('Draft the first half 20 min') && colOf('Mon Nov 9').hrefs.includes(`#/homework/${ESSAY}`),
+      JSON.stringify([colOf('Mon Nov 9'), colOf('Tue Nov 10'), colOf('Wed Nov 11')]));
+    check('nothing past Wed Nov 11 (the essay\'s Fri Nov 20 turn-in is not here); an empty day says "Nothing"',
+      !dv.cols.some((c) => c.hrefs.some((h, i) => h === `#/homework/${ESSAY}` && c.items[i].startsWith('Turn it in'))) && dv.cols.filter((c) => c.items.length === 0).every((c) => c.none),
+      JSON.stringify(dv.cols.map((c) => [c.h, c.items.length, c.none])));
+    check('... a due item reads "Due: <title>" on its day', dv.cols.slice(1).every((c) => c.items.filter((x) => x.startsWith('Due')).every((x) => /^Due: /.test(x))),
+      JSON.stringify(dv.cols.map((c) => c.items)));
+    check('remembered on this device', (await page.evaluate(() => localStorage.getItem('hh.hw.tl_view'))) === 'days');
+    const wide = await page.evaluate(() => { const r = document.querySelector('.hw-days'); const cs = [...r.children].map((c) => c.getBoundingClientRect());
+      return { all: cs.every((b) => b.right <= r.getBoundingClientRect().right + 1), oneRow: cs.every((b) => Math.abs(b.top - cs[0].top) < 2), page: document.documentElement.scrollWidth <= innerWidth }; });
+    check('on a wide screen the whole week shows at once, side by side, no sideways scroll', wide.all && wide.oneRow && wide.page, JSON.stringify(wide));
+    await page.screenshot({ path: `${TL_SHOTS}homework-days-1280.png`, fullPage: true });
+    await page.reload();
+    await page.waitForSelector('.hw-days');
+    check('... still Days after a reload', same(await views(page), ['Bars:false', 'Days:true']));
+    await page.context().close();
+
+    ({ page, db, log } = await open({ label: 'timeline-days-phone', db: timelineDb(), ctx: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } }));
+    await page.evaluate(() => { localStorage.setItem('hh.hw.tl_view', 'days'); localStorage.setItem('hh.hw.tl_days', '7'); });
+    await page.reload();
+    await page.waitForSelector('.hw-days');
+    await sleep(200);
+    const phone = await page.evaluate(() => {
+      const r = document.querySelector('.hw-days');
+      const box = r.getBoundingClientRect();
+      const cs = [...r.children].map((c) => c.getBoundingClientRect());
+      const shown = cs.filter((b) => b.left >= box.left - 1 && b.right <= box.right + 1).length;
+      return { shown, scrolls: r.scrollWidth > r.clientWidth + 10, snap: getComputedStyle(r).scrollSnapType, page: document.documentElement.scrollWidth <= innerWidth,
+        cols: cs.length };
+    });
+    check('on a phone: three columns across, the rest a swipe away (they snap), no sideways page scroll', phone.shown === 3 && phone.scrolls && /x/.test(phone.snap)
+      && phone.page && phone.cols === 8, JSON.stringify(phone));
+    await page.$eval('.hw-days', (r) => { r.scrollLeft = r.scrollWidth; });
+    await sleep(200);
+    const end = await page.evaluate(() => { const r = document.querySelector('.hw-days'); const last = r.lastElementChild.getBoundingClientRect(); const box = r.getBoundingClientRect();
+      return { h: r.lastElementChild.querySelector('.hw-dy-h').textContent, in: last.right <= box.right + 1 && last.left >= box.left - 1 }; });
+    check('... swiped to the end, Wed Nov 11 is in view', end.h === 'Wed Nov 11' && end.in, JSON.stringify(end));
+    await page.$eval('.hw-days', (r) => { r.scrollLeft = 0; });
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await sleep(100);
+      await page.locator('[data-sec="timeline"]').screenshot({ path: `${TL_SHOTS}homework-days-390-${scheme}.png` });
+    }
+    await page.context().close();
+
+    ({ page, db, log } = await open({ label: 'timeline-days-sam', db: timelineDb(), email: 'sam@example.com' }));
+    await page.evaluate(() => localStorage.setItem('hh.hw.tl_view', 'days'));
+    await page.reload();
+    await page.waitForSelector(TL);
+    check('Sam: the bars, with no Bars | Days (like the range, a parent\'s or the coach\'s), even with Days saved on the device',
+      !(await page.$('.hw-tl-views')) && !(await page.$('.hw-days')) && !!(await page.$(TL)));
+    await page.context().close();
+  }
+
   // =====================================================================
   // 13. Print (no migration): his open assignments by due date, their steps to tick; English or Spanish; parents only
   // =====================================================================
