@@ -1066,14 +1066,67 @@
     if (st.tlDays == null) st.tlDays = tlStore.get() || 21;
     return st.tlDays;
   }
+  // Bars or Days (docs/v1.3-homework.md §41): the same days as columns, one a day from today, each with that day's
+  // planned steps (✓ when done) and what is due. On a phone three fit and the rest are a swipe away; on a wide screen
+  // up to a week shows at once. Remembered on this device; Bars unless chosen.
+  const TL_VIEW_KEY = 'hh.hw.tl_view';
+  const tlViewStore = {
+    get: () => { try { return localStorage.getItem(TL_VIEW_KEY) === 'days' ? 'days' : 'bars'; } catch (e) { return 'bars'; } },
+    set: (v) => { try { localStorage.setItem(TL_VIEW_KEY, v); } catch (e) { /* no storage: this visit only */ } },
+  };
+  function tlView(st) {
+    if (st.tlView == null) st.tlView = tlViewStore.get();
+    return st.tlView;
+  }
+  function dayLabel(st, day) {
+    if (day === st.today) return `Today · ${fmt.day(day)}`;
+    if (day === dates.addDays(st.today, 1)) return `Tomorrow · ${fmt.day(day)}`;
+    return fmt.day(day);
+  }
+  function daysHTML(st, items, days) {
+    const last = dates.addDays(st.today, days - 1);
+    const link = (id, inner, cls) => `<a class="hw-dy-item${cls ? ` ${cls}` : ''}" href="#/homework/${esc(id)}">${inner}</a>`;
+    const what = (a) => `<small class="hw-dy-of">${esc([a.subject, a.title].filter(Boolean).join(' · '))}</small>`;
+    // Earlier: steps planned before today and not done, and work that was due and is still open.
+    const lateSteps = [];
+    const lateDue = [];
+    const cols = Array.from({ length: days }, (_, i) => ({ day: dates.addDays(st.today, i), steps: [], due: [] }));
+    const byDay = new Map(cols.map((c) => [c.day, c]));
+    items.forEach((a) => {
+      if (a.due_date && a.due_date < st.today) lateDue.push(a);
+      else if (a.due_date && byDay.has(a.due_date)) byDay.get(a.due_date).due.push(a);
+      a.steps.forEach((s) => {
+        if (!s.day) return;
+        if (s.day < st.today) { if (!s.done) lateSteps.push([a, s]); return; }
+        if (s.day <= last && byDay.has(s.day)) byDay.get(s.day).steps.push([a, s]);
+      });
+    });
+    const stepHTML = ([a, s], late) => link(a.id, `<span class="hw-dy-t">${s.done ? '<span class="hw-dy-ok" aria-label="Done">✓</span> ' : ''}${esc(s.title)}`
+      + `${s.minutes ? ` <small>${esc(`${s.minutes} min`)}</small>` : ''}</span>${what(a)}`, `${s.done ? 'is-done' : ''}${late ? ' is-late' : ''}`.trim());
+    const dueHTML = (a, late) => link(a.id, `<span class="hw-dy-t"><b>${esc(late ? `Was due ${P.fmt.rel(a.due_date, st.today, 'en')}` : 'Due')}:</b> ${esc(a.title)}</span>`
+      + `${a.subject ? `<small class="hw-dy-of">${esc(a.subject)}</small>` : ''}`, `hw-dy-due${late ? ' is-late' : ''}`);
+    const col = (label, body, cls) => `<div class="hw-dy${cls ? ` ${cls}` : ''}" role="listitem"><h4 class="hw-dy-h">${esc(label)}</h4>`
+      + `${body || '<p class="hw-dy-none">Nothing</p>'}</div>`;
+    const earlier = lateSteps.length || lateDue.length
+      ? col('Earlier, not done', lateDue.map((a) => dueHTML(a, true)).join('') + lateSteps.map((x) => stepHTML(x, true)).join(''), 'is-earlier') : '';
+    const sortSteps = (xs) => xs.sort((x, y) => (x[1].done - y[1].done) || String(x[0].due_date).localeCompare(String(y[0].due_date)));
+    return `<div class="hw-days${days <= 7 ? ' is-week' : ''}" role="list" aria-label="Day by day">${earlier}${cols.map((c) =>
+      col(dayLabel(st, c.day), c.due.map((a) => dueHTML(a, false)).join('') + sortSteps(c.steps).map((x) => stepHTML(x, false)).join(''),
+        c.day === st.today ? 'is-today' : '')).join('')}</div>`;
+  }
   function timelineHTML(st) {
     const items = st.assignments.filter((a) => a.status === 'open').map((a) => P.fromRows(a, stepsOf(st, a.id)));
     const days = tlDays(st);
+    const view = tlView(st);
     const html = P.overview(items, { today: st.today, days, lang: 'en', link: (id) => `#/homework/${id}` });
     const title = (TL_RANGES.find((r) => r[0] === days) || TL_RANGES[3])[1];
-    const pick = canCoach() ? `<div class="hw-tl-pick"><select class="hw-tl-range" name="tl-range" data-act="tl-range" aria-label="How far ahead">${TL_RANGES.map(([n, label]) =>
-      `<option value="${n}"${n === days ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></div>` : '';
-    return html ? section('timeline', title, `${pick}<div class="hw-card hw-tl">${html}</div>`) : '';
+    const range = canCoach() ? `<select class="hw-tl-range" name="tl-range" data-act="tl-range" aria-label="How far ahead">${TL_RANGES.map(([n, label]) =>
+      `<option value="${n}"${n === days ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select>` : '';
+    const views = `<div class="hw-tl-views" role="group" aria-label="Show as">${[['bars', 'Bars'], ['days', 'Days']].map(([v, label]) =>
+      `<button type="button" class="hw-tl-view" data-act="tl-view" data-view="${v}" aria-pressed="${v === view}">${label}</button>`).join('')}</div>`;
+    const pick = `<div class="hw-tl-pick">${views}${range}</div>`;
+    if (!html) return '';
+    return section('timeline', title, `${pick}${view === 'days' ? daysHTML(st, items, days) : `<div class="hw-card hw-tl">${html}</div>`}`);
   }
 
   function weekHTML(st) {
@@ -2677,6 +2730,7 @@
       case 'clear': stepAction(st, d.step, 'clear', d.which); break;
       case 'cancel-note': st.form = null; draw(st); break;
       case 'print': if (canCoach()) printForm(st); break;
+      case 'tl-view': if (d.view === 'bars' || d.view === 'days') { st.tlView = d.view; tlViewStore.set(d.view); draw(st); } break;
       case 'add-assignment': newAssignment(st, 'assignment'); break;
       case 'add-lesson': newAssignment(st, 'lesson'); break;
       case 'give': giveDialog(st); break;
