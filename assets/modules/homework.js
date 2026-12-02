@@ -1068,13 +1068,14 @@
   }
   // Bars or Days (docs/v1.3-homework.md §41): the same days as columns, one a day from today, each with that day's
   // planned steps (✓ when done) and what is due. On a phone three fit and the rest are a swipe away; on a wide screen
-  // up to a week shows at once. Remembered on this device; Bars unless chosen.
+  // up to a week shows at once. Remembered on this device; Bars unless chosen. A parent's or the coach's, like the range.
   const TL_VIEW_KEY = 'hh.hw.tl_view';
   const tlViewStore = {
     get: () => { try { return localStorage.getItem(TL_VIEW_KEY) === 'days' ? 'days' : 'bars'; } catch (e) { return 'bars'; } },
     set: (v) => { try { localStorage.setItem(TL_VIEW_KEY, v); } catch (e) { /* no storage: this visit only */ } },
   };
   function tlView(st) {
+    if (!canCoach()) return 'bars';
     if (st.tlView == null) st.tlView = tlViewStore.get();
     return st.tlView;
   }
@@ -1122,8 +1123,8 @@
     const title = (TL_RANGES.find((r) => r[0] === days) || TL_RANGES[3])[1];
     const range = canCoach() ? `<select class="hw-tl-range" name="tl-range" data-act="tl-range" aria-label="How far ahead">${TL_RANGES.map(([n, label]) =>
       `<option value="${n}"${n === days ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select>` : '';
-    const views = `<div class="hw-tl-views" role="group" aria-label="Show as">${[['bars', 'Bars'], ['days', 'Days']].map(([v, label]) =>
-      `<button type="button" class="hw-tl-view" data-act="tl-view" data-view="${v}" aria-pressed="${v === view}">${label}</button>`).join('')}</div>`;
+    const views = canCoach() ? `<div class="hw-tl-views" role="group" aria-label="Show as">${[['bars', 'Bars'], ['days', 'Days']].map(([v, label]) =>
+      `<button type="button" class="hw-tl-view" data-act="tl-view" data-view="${v}" aria-pressed="${v === view}">${label}</button>`).join('')}</div>` : '';
     const pick = `<div class="hw-tl-pick">${views}${range}</div>`;
     if (!html) return '';
     return section('timeline', title, `${pick}${view === 'days' ? daysHTML(st, items, days) : `<div class="hw-card hw-tl">${html}</div>`}`);

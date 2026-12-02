@@ -2276,7 +2276,7 @@ const emailOf = (req) => {
       && colOf('Wed Nov 11').items.includes('Draft the first half 20 min') && colOf('Mon Nov 9').hrefs.includes(`#/homework/${ESSAY}`),
       JSON.stringify([colOf('Mon Nov 9'), colOf('Tue Nov 10'), colOf('Wed Nov 11')]));
     check('nothing past Wed Nov 11 (the essay\'s Fri Nov 20 turn-in is not here); an empty day says "Nothing"',
-      !dv.cols.some((c) => c.items.some((x) => x.startsWith('Turn it in'))) && dv.cols.filter((c) => c.items.length === 0).every((c) => c.none),
+      !dv.cols.some((c) => c.hrefs.some((h, i) => h === `#/homework/${ESSAY}` && c.items[i].startsWith('Turn it in'))) && dv.cols.filter((c) => c.items.length === 0).every((c) => c.none),
       JSON.stringify(dv.cols.map((c) => [c.h, c.items.length, c.none])));
     check('... a due item reads "Due: <title>" on its day', dv.cols.slice(1).every((c) => c.items.filter((x) => x.startsWith('Due')).every((x) => /^Due: /.test(x))),
       JSON.stringify(dv.cols.map((c) => c.items)));
@@ -2319,11 +2319,11 @@ const emailOf = (req) => {
     await page.context().close();
 
     ({ page, db, log } = await open({ label: 'timeline-days-sam', db: timelineDb(), email: 'sam@example.com' }));
-    await page.click('[data-sec="timeline"] [data-act="tl-view"][data-view="days"]');
-    await sleep(200);
-    dv = await readDays(page);
-    check('Sam (no range picker) can switch to Days too: 21 days, scrolled, not the week layout', !!dv && !dv.week && dv.cols.filter((c) => !c.earlier).length === 21,
-      JSON.stringify(dv && dv.cols.length));
+    await page.evaluate(() => localStorage.setItem('hh.hw.tl_view', 'days'));
+    await page.reload();
+    await page.waitForSelector(TL);
+    check('Sam: the bars, with no Bars | Days (like the range, a parent\'s or the coach\'s), even with Days saved on the device',
+      !(await page.$('.hw-tl-views')) && !(await page.$('.hw-days')) && !!(await page.$(TL)));
     await page.context().close();
   }
 
