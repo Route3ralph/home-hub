@@ -366,6 +366,12 @@ On the Homework page, **Take points** sits beside **Give points**: how many (1 t
 1. `tests/run.sh` ends with `0 failed`; merge. Nothing changes until step 2: the button shows only on schema 28.
 2. **About 2 minutes:** run [`supabase/migrations/0028_take_points.sql`](supabase/migrations/0028_take_points.sql) in the Supabase SQL editor, after 0027. "isn't installed" means 0027 is missing; "already installed" means it's done; either way nothing was changed.
 
+
+### Missed steps (v1.3, migration 0042)
+
+The morning after an assignment or test is due, each of its steps he still hasn't ticked costs points: **3 a step, 15 at most** for one assignment. Change both with the other points values on the Homework page (**Each step not ticked by its due date** and **Most one assignment loses**; 0 turns it off). He sees "−6 Not ticked · Not ticked by the due date: Rock Test (2 steps)". It never takes him below his free points, runs once per assignment on the hourly school read, and never charges anything due before 0042 was applied. To undo one, give the points back.
+
+To turn it on: the site first, then paste `supabase/migrations/0042_missed_steps.sql` into the SQL editor. No Edge Function or `cron.sql` change (`docs/v1.3-homework.md` §42).
 ### Tasks on the calendar only when you ask (v2, migration 0027)
 
 A task shows on the Calendar page only when its **Show on the calendar** box is ticked (on the task's form, under Repeats). New tasks start unticked, and so does every task you had. A task that isn't on the Calendar still shows everywhere else: Today, the person's My day, the morning and Sunday emails, the Tomorrow message and the family board. A project's own bars still follow its **Show in Home Hub calendar** switch.

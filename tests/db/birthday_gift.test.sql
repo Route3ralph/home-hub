@@ -16,7 +16,7 @@ end;
 $$;
 grant execute on function pg_temp.run(text) to anon, authenticated, service_role;
 
-select test.is(hub_schema_version(), 41, 'hub_schema_version is 41');
+select test.is(hub_schema_version(), 42, 'hub_schema_version is 42');
 select test.is((select column_default || ' ' || is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'birthdays' and column_name = 'gift'),
                'true NO', 'birthdays.gift: not null, true by default');
 select test.ok(has_column_privilege('authenticated', 'public.birthdays', 'gift', 'insert') and has_column_privilege('authenticated', 'public.birthdays', 'gift', 'update'),

@@ -3103,6 +3103,58 @@ const emailOf = (req) => {
     await page.context().close();
   }
 
+  // =====================================================================
+  // Missed steps (schema 42, 0042; docs/v1.3-homework.md §42.2): two values with the points values, "Each step not
+  // ticked by its due date" (3) and "Most one assignment loses" (15); Save writes them; their ledger lines read
+  // "Not ticked". None on 41.
+  // =====================================================================
+  {
+    const LATER = { routine_status: () => ({ points: 0, sections: [], today: null }), can_coach: () => false };
+    const RPC42 = Object.assign({}, RPC8, LATER, { hub_schema_version: () => 42, task_week: homeworkRpc.task_week, paste_grades: () => ({ applied: false, rows: [] }) });
+    const RPC41s = Object.assign({}, RPC42, { hub_schema_version: () => 41 });
+    const sdb = (v42) => {
+      const d = withCoach(withSchoolCheck(fullDb()));
+      d.clarity32 = true;
+      d.starts34 = { week: {} };
+      d.tutor_summary_log = [];
+      d.marks36 = true;
+      d.prep38 = true;
+      d.bonus39 = true;
+      d.homework_kids.forEach((k) => Object.assign(k, { pts_start: 5, pts_missing: 10, pts_low_grade: 5, grade_floor: 75, pts_high_grade: 10, grade_top: 90, pts_mark_week: 50, test_prep_days: 0, pts_bonus_week: 50 }));
+      if (v42) {
+        d.steps42 = true;
+        d.homework_kids.forEach((k) => Object.assign(k, { pts_step_miss: 3, pts_step_miss_max: 15 }));
+        d.points_ledger.push({ id: 'f4200000-0000-4000-8000-000000000001', kid_id: ID.jordan, at: '2026-11-04T13:00:00Z', day: '2026-11-04', kind: 'step_miss', delta: -6,
+          note: 'Not ticked by the due date: Rock Test (2 steps)', who: 'Home Hub', session_id: null, step_id: null, ask_id: null, void_of: null, assignment_id: null });
+      }
+      return d;
+    };
+    ({ page, db } = await open({ label: 'missed-42', db: sdb(true), rpc: RPC42 }));
+    await page.waitForSelector('form[data-form="values"] [name="pts_step_miss"]');
+    const vals = await page.$$eval('form[data-form="values"] input', (xs) => Object.fromEntries(xs.filter((x) => x.name).map((x) => [x.name, x.value])));
+    check('schema 42: the two values with the points values (3 a step, 15 at most), in plain words', vals.pts_step_miss === '3' && vals.pts_step_miss_max === '15'
+      && /Each step not ticked by its due date \(points off\)/.test(await tc(page, 'form[data-form="values"]'))
+      && /Most one assignment loses for steps not ticked/.test(await tc(page, 'form[data-form="values"]')), JSON.stringify(vals));
+    await page.fill('form[data-form="values"] [name="pts_step_miss"]', '5');
+    await page.fill('form[data-form="values"] [name="pts_step_miss_max"]', '20');
+    await page.click('form[data-form="values"] [type="submit"]');
+    await settle(page);
+    const k42 = db.homework_kids.find((x) => x.kid_id === ID.jordan);
+    check('... Save writes them with the others (5 a step, 20 at most)', k42.pts_step_miss === 5 && k42.pts_step_miss_max === 20, JSON.stringify(k42));
+    await page.fill('form[data-form="values"] [name="pts_step_miss"]', '21');
+    await page.click('form[data-form="values"] [type="submit"]');
+    await sleep(300);
+    check('... 21 a step is refused', /from 0 to 20/.test(await tc(page, 'form[data-form="values"] .form-error'))
+      && db.homework_kids.find((x) => x.kid_id === ID.jordan).pts_step_miss === 5, await tc(page, 'form[data-form="values"] .form-error'));
+    check('... and his points list reads "−6 Not ticked · Not ticked by the due date: Rock Test (2 steps)"',
+      /[−-]6 Not ticked · Not ticked by the due date: Rock Test \(2 steps\)/.test(await page.evaluate(() => document.body.textContent)));
+    await page.context().close();
+    ({ page, db } = await open({ label: 'missed-41', db: sdb(false), rpc: RPC41s }));
+    await page.waitForSelector('form[data-form="values"] [name="pts_bonus_week"]');
+    check('schema 41: neither value', !(await page.$('form[data-form="values"] [name="pts_step_miss"]')) && !(await page.$('form[data-form="values"] [name="pts_step_miss_max"]')));
+    await page.context().close();
+  }
+
   console.log(results.join('\n'));
   console.log(`\n${results.filter((r) => r.startsWith('PASS')).length}/${results.length} passed`);
   console.log('PAGE ERRORS:', errors.length ? '\n' + errors.join('\n') : 'none');
