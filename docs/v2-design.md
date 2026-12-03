@@ -2197,7 +2197,7 @@ alter table public.points_ledger add constraint points_ledger_check check ((kind
 - `points_ledger.kind` gains `step_miss`, always negative (`points_ledger_check`), with its `assignment_id` and `who` "Home Hub".
 
 ### 48.3 Functions
-- `private.step_misses(p_kid uuid) returns int` (no grant): for each of his assignments due before today, not dropped, with no `miss_at`: sets `miss_at`; with homework and points on and both values above 0, counts its steps with no tick, takes `pts_step_miss` for each, at most `pts_step_miss_max`, never more than his free points (`private.points_balance`: balance less what his waiting asks hold), in one line "Not ticked by the due date: <title> (N steps)". Answers the points taken.
+- `private.step_misses(p_kid uuid) returns int` (no grant): for each of his open assignments due before today (never one marked done or dropped) with no `miss_at`: sets `miss_at`; with homework and points on and both values above 0, counts its steps with no tick, takes `pts_step_miss` for each, at most `pts_step_miss_max`, never more than his free points (`private.points_balance`: balance less what his waiting asks hold), in one line "Not ticked by the due date: <title> (N steps)". Answers the points taken.
 - `private.school_apply(p_feed uuid)`: 0038's, moved to `private.school_apply_v41` unchanged, then `step_misses` for the link's kid. So the hourly school read charges it the morning after the due date. A kid with no school link is never charged.
 - `hub_schema_version()` returns 42.
 

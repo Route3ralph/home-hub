@@ -369,7 +369,7 @@ On the Homework page, **Take points** sits beside **Give points**: how many (1 t
 
 ### Missed steps (v1.3, migration 0042)
 
-The morning after an assignment or test is due, each of its steps he still hasn't ticked costs points: **3 a step, 15 at most** for one assignment. Change both with the other points values on the Homework page (**Each step not ticked by its due date** and **Most one assignment loses**; 0 turns it off). He sees "−6 Not ticked · Not ticked by the due date: Rock Test (2 steps)". It never takes him below his free points, runs once per assignment on the hourly school read, and never charges anything due before 0042 was applied. To undo one, give the points back.
+The morning after an assignment or test is due, if it isn't marked done, each of its steps he still hasn't ticked costs points: **3 a step, 15 at most** for one assignment. Change both with the other points values on the Homework page (**Each step not ticked by its due date** and **Most one assignment loses**; 0 turns it off). He sees "−6 Not ticked · Not ticked by the due date: Rock Test (2 steps)". It never takes him below his free points, runs once per assignment on the hourly school read, and never charges anything due before 0042 was applied. To undo one, give the points back.
 
 To turn it on: the site first, then paste `supabase/migrations/0042_missed_steps.sql` into the SQL editor. No Edge Function or `cron.sql` change (`docs/v1.3-homework.md` §42).
 ### Tasks on the calendar only when you ask (v2, migration 0027)

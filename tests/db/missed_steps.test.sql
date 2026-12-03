@@ -1,8 +1,8 @@
 -- Missed steps (migration 0042, docs/v1.3-homework.md §42): once an assignment's due date has passed, each of its steps
 -- that still has no tick costs homework_kids.pts_step_miss points (3), at most pts_step_miss_max (15) for one
 -- assignment, never more than his free points. Counted once (assignments.miss_at), on the hourly school read
--- (private.school_apply) or private.step_misses itself. Nothing for points off, homework off, the values at 0, a
--- dropped assignment, or anything already due when 0042 ran.
+-- (private.school_apply) or private.step_misses itself. Nothing for points off, homework off, the values at 0, an
+-- assignment marked done or dropped, or anything already due when 0042 ran.
 -- The household is fixtures.sql's: Alex (admin), Sam (adult), Taylor (a kid). Everything is made up.
 \ir roles.sql
 \ir fixtures.sql
@@ -83,19 +83,27 @@ insert into assignments (id, kid_id, title, subject, due_date, status) values
   ('c0000000-0000-4000-8000-000000000004', test.person('Taylor'), 'Essay', 'English', '2026-11-09', 'dropped'),
   ('c0000000-0000-4000-8000-000000000005', test.person('Taylor'), 'Lab report', 'Science', '2026-11-10', 'open'),
   ('c0000000-0000-4000-8000-000000000006', test.person('Taylor'), 'Reading log', 'English', '2026-11-09', 'open'),
-  ('c0000000-0000-4000-8000-000000000007', test.person('Taylor'), 'Worksheet', 'Math', '2026-11-09', 'open');
+  ('c0000000-0000-4000-8000-000000000007', test.person('Taylor'), 'Worksheet', 'Math', '2026-11-09', 'open'),
+  ('c0000000-0000-4000-8000-000000000011', test.person('Taylor'), 'Unit 6 Test', 'Math', '2026-11-09', 'open');
 insert into homework_steps (assignment_id, pos, kind, title, minutes, day, source, done_at, done_by) values
   -- Map Quiz: 2 not ticked, 1 ticked.
   ('c0000000-0000-4000-8000-000000000002', 1, 'step', 'Learn the capitals', 10, '2026-11-07', 'typed', null, null),
   ('c0000000-0000-4000-8000-000000000002', 2, 'step', 'Practice map', 10, '2026-11-08', 'typed', now(), 'kid'),
   ('c0000000-0000-4000-8000-000000000002', 4, 'turn_in', 'Take the quiz', 5, '2026-11-09', 'typed', null, null),
-  -- Unit 5 Test (marked done, steps not ticked): 6 steps, capped at 15.
+  -- Unit 5 Test (marked done, steps not ticked): never.
   ('c0000000-0000-4000-8000-000000000003', 1, 'step', 'Part a', 10, '2026-11-03', 'typed', null, null),
   ('c0000000-0000-4000-8000-000000000003', 2, 'step', 'Part b', 10, '2026-11-04', 'typed', null, null),
   ('c0000000-0000-4000-8000-000000000003', 3, 'step', 'Part c', 10, '2026-11-05', 'typed', null, null),
   ('c0000000-0000-4000-8000-000000000003', 4, 'step', 'Part d', 10, '2026-11-06', 'typed', null, null),
   ('c0000000-0000-4000-8000-000000000003', 5, 'step', 'Part e', 10, '2026-11-07', 'typed', null, null),
   ('c0000000-0000-4000-8000-000000000003', 6, 'step', 'Part f', 10, '2026-11-08', 'typed', null, null),
+  -- Unit 6 Test (open): 6 steps not ticked, capped at 15.
+  ('c0000000-0000-4000-8000-000000000011', 1, 'step', 'Part a', 10, '2026-11-03', 'typed', null, null),
+  ('c0000000-0000-4000-8000-000000000011', 2, 'step', 'Part b', 10, '2026-11-04', 'typed', null, null),
+  ('c0000000-0000-4000-8000-000000000011', 3, 'step', 'Part c', 10, '2026-11-05', 'typed', null, null),
+  ('c0000000-0000-4000-8000-000000000011', 4, 'step', 'Part d', 10, '2026-11-06', 'typed', null, null),
+  ('c0000000-0000-4000-8000-000000000011', 5, 'step', 'Part e', 10, '2026-11-07', 'typed', null, null),
+  ('c0000000-0000-4000-8000-000000000011', 6, 'step', 'Part f', 10, '2026-11-08', 'typed', null, null),
   -- Essay (dropped) and Lab report (due today): never.
   ('c0000000-0000-4000-8000-000000000004', 1, 'step', 'Draft', 10, '2026-11-08', 'typed', null, null),
   ('c0000000-0000-4000-8000-000000000005', 1, 'step', 'Write up', 10, '2026-11-09', 'typed', null, null),
@@ -105,9 +113,9 @@ insert into homework_steps (assignment_id, pos, kind, title, minutes, day, sourc
 select test.is(private.step_misses(test.person('Taylor')), 6 + 15 + 3, 'it takes 3 a step left unticked, 15 at most an assignment: 6 + 15 + 3');
 select test.is(pg_temp.misses(),
                '-6 Not ticked by the due date: Map Quiz (2 steps) Home Hub 2026-11-10'
-               || ' | -15 Not ticked by the due date: Unit 5 Test (6 steps) Home Hub 2026-11-10'
+               || ' | -15 Not ticked by the due date: Unit 6 Test (6 steps) Home Hub 2026-11-10'
                || ' | -3 Not ticked by the due date: Worksheet (1 step) Home Hub 2026-11-10',
-               '... one line each, by Home Hub, today: the steps with no tick (a turn-in counts); not the dropped one, the one due today, the one all ticked or the one marked while points were off');
+               '... one line each, by Home Hub, today: the steps with no tick (a turn-in counts); not the one marked done, the dropped one, the one due today, the one all ticked or the one marked while points were off');
 select test.ok((select bool_and(l.assignment_id is not null) from points_ledger l where l.kind = 'step_miss'), '... each line carries its assignment');
 select test.is(pg_temp.balance(), 100 - 24, '... 76 left');
 select test.is(private.step_misses(test.person('Taylor')), 0, 'counted once: run again, nothing more');

@@ -17,8 +17,8 @@
 --   • assignments.miss_at: when the missed steps of this assignment were counted. Set once; never again, so a step
 --     ticked late, an edit or a parent's change of the values never charges it twice.
 --   • points_ledger kind 'step_miss' (points off), with its assignment_id, written "Home Hub".
---   • private.step_misses(p_kid): for each of his assignments and lessons due before today (not dropped) with no
---     miss_at, counts its steps with no tick, takes pts_step_miss for each, at most pts_step_miss_max,
+--   • private.step_misses(p_kid): for each of his open assignments and lessons due before today (never one marked done
+--     or dropped) with no miss_at, counts its steps with no tick, takes pts_step_miss for each, at most pts_step_miss_max,
 --     never more than his free points (his balance less what his waiting asks hold), writes one line ("Not ticked by
 --     the due date: Rock Test (3 steps)") and sets miss_at. With homework or points off, or the values at 0, it sets
 --     miss_at and takes nothing. Answers how many points it took.
@@ -130,7 +130,7 @@ begin
   v_on := v_k.active and v_k.points_on and v_k.pts_step_miss > 0 and v_k.pts_step_miss_max > 0;
   for v_a in
     select a.* from public.assignments a
-    where a.kid_id = p_kid and a.status <> 'dropped' and a.miss_at is null
+    where a.kid_id = p_kid and a.status = 'open' and a.miss_at is null
       and a.due_date is not null and a.due_date < v_today
     order by a.due_date, a.id
     for update of a
