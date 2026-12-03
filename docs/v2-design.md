@@ -2177,3 +2177,29 @@ alter table public.birthdays add column gift boolean not null default true;
 
 ### 47.4 Going live
 The site first (the Birthdays page shows the switch only on 41), then 0041. No Edge Function and no `cron.sql` change. Undoing it isn't needed. If wanted, as the migration's header writes it out: 0040's `private.gifts_for`, drop the column, then 0040's `hub_schema_version()`.
+
+## 48. v1.3: missed steps
+
+After an assignment's due date, each of its steps still not ticked costs points, so a test's study steps can't sit unticked with no consequence (the contract is `docs/v1.3-homework.md` §42). Its migration is `supabase/migrations/0042_missed_steps.sql` (after 0041). One transaction; it refuses to run without 0041 ("The gift switch (migration 0041) isn't installed"), twice ("already installed"), on a database set back to 41 ("set back to 41", the column already there), or on one that isn't as 0041 left it (`private.school_apply`, `private.school_apply_v37`, `private.test_prep`, `private.points_balance`, `birthdays.gift`, `points_ledger.assignment_id` and the ledger's two checks as 0036 left them).
+
+### 48.2 Columns
+```sql
+alter table public.homework_kids
+  add column pts_step_miss     int not null default 3  check (pts_step_miss between 0 and 20),
+  add column pts_step_miss_max int not null default 15 check (pts_step_miss_max between 0 and 100);
+alter table public.assignments add column miss_at timestamptz;
+alter table public.points_ledger add constraint points_ledger_kind_check
+  check (kind in ('focus', 'on_time', 'milestone_done', 'milestone', 'given', 'void', 'trade', 'routine', 'taken', 'start', 'mark_off', 'mark_on', 'step_miss'));
+alter table public.points_ledger add constraint points_ledger_check check ((kind in ('void', 'trade', 'taken', 'mark_off', 'step_miss')) = (delta < 0));
+```
+- `homework_kids.pts_step_miss`: points off for each step not ticked by the due date (0 turns it off); `homework_kids.pts_step_miss_max`: the most one assignment costs. Signed-in users get update on both (RLS keeps writes to parents, as for the other points values). The Homework page shows them only on 42.
+- `assignments.miss_at`: when its missed steps were counted. Set once, never again; no browser grant. The migration sets it on every assignment already due before today, so nothing before 0042 is charged.
+- `points_ledger.kind` gains `step_miss`, always negative (`points_ledger_check`), with its `assignment_id` and `who` "Home Hub".
+
+### 48.3 Functions
+- `private.step_misses(p_kid uuid) returns int` (no grant): for each of his open assignments due before today (never one marked done or dropped) with no `miss_at`: sets `miss_at`; with homework and points on and both values above 0, counts its steps with no tick, takes `pts_step_miss` for each, at most `pts_step_miss_max`, never more than his free points (`private.points_balance`: balance less what his waiting asks hold), in one line "Not ticked by the due date: <title> (N steps)". Answers the points taken.
+- `private.school_apply(p_feed uuid)`: 0038's, moved to `private.school_apply_v41` unchanged, then `step_misses` for the link's kid. So the hourly school read charges it the morning after the due date. A kid with no school link is never charged.
+- `hub_schema_version()` returns 42.
+
+### 48.4 Going live
+The site first (the two values show only on 42, and the ledger line reads "Not ticked"), then 0042. No Edge Function and no `cron.sql` change. Undoing it isn't needed (set the points to 0). If wanted, as the migration's header writes it out.
