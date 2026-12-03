@@ -1120,12 +1120,14 @@
   function timelineHTML(st) {
     const items = st.assignments.filter((a) => a.status === 'open').map((a) => P.fromRows(a, stepsOf(st, a.id)));
     const days = tlDays(st);
-    const view = tlView(st);
+    // Days only on Next week (§41.2): any other range draws the bars; the saved choice comes back with Next week.
+    const week = days === 7;
+    const view = week ? tlView(st) : 'bars';
     const html = P.overview(items, { today: st.today, days, lang: 'en', link: (id) => `#/homework/${id}` });
     const title = (TL_RANGES.find((r) => r[0] === days) || TL_RANGES[3])[1];
     const range = canCoach() ? `<select class="hw-tl-range" name="tl-range" data-act="tl-range" aria-label="How far ahead">${TL_RANGES.map(([n, label]) =>
       `<option value="${n}"${n === days ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select>` : '';
-    const views = canCoach() ? `<div class="hw-tl-views" role="group" aria-label="Show as">${[['bars', 'Bars'], ['days', 'Days']].map(([v, label]) =>
+    const views = canCoach() && week ? `<div class="hw-tl-views" role="group" aria-label="Show as">${[['bars', 'Bars'], ['days', 'Days']].map(([v, label]) =>
       `<button type="button" class="hw-tl-view" data-act="tl-view" data-view="${v}" aria-pressed="${v === view}">${label}</button>`).join('')}</div>` : '';
     const pick = `<div class="hw-tl-pick">${views}${range}</div>`;
     if (!html) return '';

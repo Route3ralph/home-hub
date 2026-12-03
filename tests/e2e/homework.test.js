@@ -2255,10 +2255,12 @@ const emailOf = (req) => {
     });
     const views = (page) => page.$$eval('[data-sec="timeline"] .hw-tl-view', (bs) => bs.map((b) => `${b.textContent.trim()}:${b.getAttribute('aria-pressed')}`));
     ({ page, db, log } = await open({ label: 'timeline-days', db: timelineDb() }));
-    check('Bars | Days beside the range, on Bars; the bars as before', same(await views(page), ['Bars:true', 'Days:false']) && !!(await page.$(TL)) && !(await page.$('.hw-days')),
+    check('on Next 3 weeks (the default): the bars, with no Bars | Days (Days is offered on Next week only)', !(await page.$('.hw-tl-views')) && !!(await page.$(TL)) && !(await page.$('.hw-days')),
       JSON.stringify(await views(page)));
     await page.selectOption('[data-sec="timeline"] select[name="tl-range"]', '7');
     await sleep(200);
+    check('Next week: Bars | Days beside the range, on Bars; the bars as before', same(await views(page), ['Bars:true', 'Days:false']) && !!(await page.$(TL)) && !(await page.$('.hw-days')),
+      JSON.stringify(await views(page)));
     await page.click('[data-sec="timeline"] [data-act="tl-view"][data-view="days"]');
     await sleep(200);
     let dv = await readDays(page);
@@ -2288,6 +2290,13 @@ const emailOf = (req) => {
     await page.reload();
     await page.waitForSelector('.hw-days');
     check('... still Days after a reload', same(await views(page), ['Bars:false', 'Days:true']));
+    await page.selectOption('[data-sec="timeline"] select[name="tl-range"]', '14');
+    await sleep(200);
+    check('Next 2 weeks: back to the bars, the switch gone, Days still saved', !(await page.$('.hw-tl-views')) && !(await page.$('.hw-days')) && !!(await page.$(TL))
+      && (await page.evaluate(() => localStorage.getItem('hh.hw.tl_view'))) === 'days');
+    await page.selectOption('[data-sec="timeline"] select[name="tl-range"]', '7');
+    await sleep(200);
+    check('... and Next week again: Days, as left', !!(await page.$('.hw-days')) && same(await views(page), ['Bars:false', 'Days:true']));
     await page.context().close();
 
     ({ page, db, log } = await open({ label: 'timeline-days-phone', db: timelineDb(), ctx: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } }));
