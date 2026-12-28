@@ -144,6 +144,50 @@ select test.is((select count(*) from pg_temp.d() where title like 'Return books%
 select test.is((select string_agg(to_char(day, 'MM-DD'), ' ' order by day) from pg_temp.d() where cal = 'Taylor' and title like 'Piano%'),
                '10-27 11-03 11-17 11-24 12-01 12-08 12-15 12-22', 'a cancelled day of a repeating event goes nowhere; the other days stay');
 
+-- One copy only (migration 0043, docs/v1.1-google-calendar.md §12): household.calendar_copies 'owner' puts an event
+-- on the person in charge's calendar alone, naming who is along; with nobody in charge, or someone in charge with no
+-- calendar, on the first person along who has one; 4 or more, or nobody, on Family, with no helper's copy. Tasks,
+-- jobs and the late lines are as before; 'each' gives back every copy.
+:as_owner
+create temp table each_rows as select cal, title, day, base_id, hash from pg_temp.d();
+select test.is((select column_default from information_schema.columns where table_schema = 'public' and table_name = 'household' and column_name = 'calendar_copies'),
+               '''each''::text', 'household.calendar_copies: each by default (every copy, as before 0043)');
+select test.throws($$update household set calendar_copies = 'some'$$, 'household_calendar_copies_check', 'calendar_copies is each or owner');
+begin;
+:as_owner
+update household set calendar_copies = 'owner';
+select test.is((select string_agg(cal || ': ' || title, ', ' order by cal) from pg_temp.d() where title like 'Piano%' and day = '2026-10-27'),
+               'Taylor: Piano (con Jordan)', 'one copy: Piano only on Taylor''s, who is in charge, naming Jordan; no copy on Jordan''s');
+select test.is((select string_agg(cal || ': ' || title, ', ' order by cal) from pg_temp.d() where title like 'Swim%' and day = '2026-10-31'),
+               'Alex: Swim (with Jordan)', '... Swim only on Alex''s');
+select test.is((select string_agg(cal || ': ' || title, ', ' order by cal) from pg_temp.d() where title like 'Dentist%'),
+               'Jordan: Dentist (Morgan)', '... Morgan in charge has no calendar: on Jordan''s, the first along who has one');
+select test.is((select count(*) from pg_temp.d() where title like 'Carpool%'), 1::bigint,
+               '... nobody in charge, two along: one copy, on the first along who has a calendar');
+select test.is((select string_agg(cal || ': ' || title, ', ' order by cal) from pg_temp.d() where title like 'Family dinner%'),
+               'Family: Family dinner', '... 4 or more: Family alone, no copy for the helper');
+select test.is((select string_agg(cal, ', ' order by cal) from pg_temp.d() where title like 'Recital%'), 'Family', '... nobody at all: Family, as before');
+select test.is(pg_temp.on_cal('Jordan', '2026-10-26', '2026-11-04'),
+               '10-27 2 late: Feed fish, Trash | 10-29 ☐ Private item | 10-29 Carpool (with Taylor) | 11-04 Dentist (Morgan)',
+               '... Jordan''s keeps his tasks and late line, and the events nobody with a calendar is in charge of (Carpool: he is listed first)');
+select test.is((select count(*) from pg_temp.d() d where d.item_kind <> 'event'),
+               (select count(*) from each_rows e join pg_temp.d() d using (base_id) where d.item_kind <> 'event'),
+               '... tasks, project jobs and late lines: the same rows as with every copy');
+update household set calendar_copies = 'each';
+select test.is((select count(*) from pg_temp.d() d full join each_rows e using (base_id) where d.hash is distinct from e.hash), 0::bigint,
+               'each again: every row and body exactly as before');
+rollback;
+-- The plan: with copies already on Google, one copy only deletes the others, and writes nothing new.
+begin;
+:as_owner
+select pg_temp.sync();
+update household set calendar_copies = 'owner';
+select test.is((select string_agg(distinct p.op, ',') from public.calendar_plan('https://hub.example.com/', 1000) p), 'delete',
+               'one copy: the next plan only deletes the copies no longer wanted');
+select test.ok(pg_temp.plan() like '%delete Piano (Taylor) 10-27%' and pg_temp.plan() not like '%Piano (con Jordan)%',
+               '... Jordan''s Piano goes; Taylor''s stays');
+rollback;
+
 -- Private items: "Private item", no place, private visibility, only the description's first line.
 select test.is(pg_temp.body('Alex', 'Private item', '2026-11-07') - 'id' - 'extendedProperties' - 'start' - 'end',
                '{"status": "confirmed", "summary": "Private item", "description": "Made by Home Hub: changes made here are undone. Change it in Home Hub.",

@@ -2203,3 +2203,22 @@ alter table public.points_ledger add constraint points_ledger_check check ((kind
 
 ### 48.4 Going live
 The site first (the two values show only on 42, and the ledger line reads "Not ticked"), then 0042. No Edge Function and no `cron.sql` change. Undoing it isn't needed (set the points to 0). If wanted, as the migration's header writes it out.
+
+## 49. v1.1: one copy of an event on the wall
+
+An event with several people can go on one Google calendar only, the person in charge's, so the kitchen wall shows it once (the contract is `docs/v1.1-google-calendar.md` §12). Its migration is `supabase/migrations/0043_calendar_owner_copy.sql` (after 0042). One transaction; it refuses to run without 0042 ("Missed steps (migration 0042) isn't installed"), twice ("already installed"), on a database set back to 42 ("set back to 42", the column already there), or on one that isn't as 0042 left it (`private.calendar_desired`, `private.calendar_desired_v3`, no `private.calendar_desired_v42`, `private.step_misses`, `private.active_only`, `calendars`).
+
+### 49.2 Column
+```sql
+alter table public.household
+  add column calendar_copies text not null default 'each' check (calendar_copies in ('each', 'owner'));
+```
+- `household.calendar_copies`: `'each'` (the default: the person in charge and each person along get a copy, as before) or `'owner'` (one copy). Admins change it, as every household setting (its policy). Settings shows it only on 43.
+
+### 49.3 Functions
+- `private.calendar_desired_v3(p_from date, p_to date, p_site text)`: 0003's body (renamed to `_v3` by 0004, now kept unchanged as `private.calendar_desired_v42`), with rules 1, 2 and 5b following `calendar_copies`. On `'owner'`: the person in charge's calendar only; nobody in charge, or someone in charge with no calendar, the first person along who has one; a Family event gets no helper's copy. Same grants as before (authenticated and service_role; revoked from public and anon). `private.calendar_desired`, 0004's wrapper, calls it by name, so `calendar_plan`, `calendar_preview` and the calendar job follow with no change.
+- `hub_schema_version()` returns 43.
+
+### 49.4 Going live
+The site first, then 0043. No Edge Function and no `cron.sql` change. Undoing it isn't needed (pick Each person's calendar). If wanted, as the migration's header writes it out.
+

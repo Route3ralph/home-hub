@@ -176,3 +176,8 @@ dialog:has(> .set-gform), dialog:has(> .set-gcheck) { width: min(620px, calc(100
 .set-weekly-lang { margin-left: auto; min-height: 36px; }
 .set-weekly-time { max-width: 160px; }
 .set-weekly-note { flex-basis: 100%; margin: -8px 0 6px 28px; color: var(--text-3); }
+/* Schema 43: an event with several people on each calendar, or once (docs/v1.1-google-calendar.md §12) */
+.set-gcopies { border: 0; padding: 0; margin: 8px 0 12px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.set-gcopies legend { padding: 0; margin-bottom: 4px; }
+.set-gcopies .set-check { align-items: flex-start; min-height: 44px; }
+.set-gcopies .set-check input { margin-top: 2px; }

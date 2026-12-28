@@ -28,7 +28,7 @@ create function pg_temp.misses() returns text language sql stable security defin
 $$;
 grant execute on function pg_temp.misses() to anon, authenticated, service_role;
 
-select test.is(hub_schema_version(), 42, 'hub_schema_version is 42');
+select test.is(hub_schema_version(), 43, 'hub_schema_version is 43');
 
 -- ---------------------------------------------------------------------
 -- The values, the mark, the checks and the grants

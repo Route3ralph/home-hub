@@ -853,7 +853,7 @@
     function drawAll() { drawHousehold(); drawDaysOff(); drawStillOn(); drawWeeklyCard(); drawDueCard(); drawPushCard(); }
     drawAll();
     // Google Calendar & Hearth loads alongside the admin's reads (schema 3 only).
-    const google = core.schemaVersion >= 3 ? googleCard(ref('calendar'), ctx, admin) : null;
+    const google = core.schemaVersion >= 3 ? googleCard(ref('calendar'), ctx, admin, { get: () => hh, set: (row) => { hh = row; } }) : null;
     if (admin) {
       await loadRepeating();
       if (ctx.stale()) return;
@@ -1152,7 +1152,7 @@
   }
 
   // The card: draws itself into box, and answers its own buttons. Resolves once it has loaded.
-  function googleCard(box, ctx, admin) {
+  function googleCard(box, ctx, admin, house) {
     // tagSeq counts the matches and Forgets: a reload under way when one is made (Sync now's second round) keeps the
     // Hearth people that one reads, not the older list it read itself.
     const st = { d: null, failed: false, tests: new Map(), syncNote: null, tagSeq: 0 };
@@ -1333,6 +1333,42 @@
       return out.join('');
     }
 
+    // Schema 43 (0043, docs/v1.1-google-calendar.md §12): an event with several people on each one's calendar (each, as
+    // before) or once, on the calendar of the person in charge (owner), naming who's along. Admins pick; members read it.
+    function copiesHTML() {
+      const hh = house && house.get();
+      if (core.schemaVersion < 43 || !hh || !hh.calendar_copies) return '';
+      const owner = hh.calendar_copies === 'owner';
+      if (!admin) {
+        return `<p class="set-help" data-ref="gcopies">${esc(owner
+          ? 'An event with several people goes on one calendar only: the person in charge\'s, naming who\'s along.'
+          : 'An event with several people goes on each person\'s calendar.')}</p>`;
+      }
+      return `<fieldset class="set-gcopies" data-ref="gcopies"><legend class="set-help"><b>An event with several people goes on</b></legend>
+        <label class="set-check"><input type="radio" name="gcopies" value="each"${owner ? '' : ' checked'}> Each person's calendar (it shows in each of their columns on the wall)</label>
+        <label class="set-check"><input type="radio" name="gcopies" value="owner"${owner ? ' checked' : ''}> One calendar only: the person in charge's, naming who's along (with nobody in charge, the first person along)</label>
+        <small class="set-help">Events with 4 or more of the family go once on Family either way. Tasks always go on one calendar.</small>
+      </fieldset>`;
+    }
+
+    async function saveCopies(input) {
+      const value = input.value === 'owner' ? 'owner' : 'each';
+      const boxes = box.querySelectorAll('input[name="gcopies"]');
+      boxes.forEach((b) => { b.disabled = true; });
+      try {
+        const row = await saveHousehold(house.get(), { calendar_copies: value });
+        house.set(row);
+        if (ctx.stale()) return;
+        toast(value === 'owner'
+          ? 'Events with several people: one copy, on the calendar of the person in charge. Google follows within 5 minutes.'
+          : 'Events with several people: a copy on each person\'s calendar. Google follows within 5 minutes.');
+      } catch (err) {
+        if (ctx.stale()) return;
+        toast(friendly(err), { error: true });
+      }
+      if (!ctx.stale()) draw();
+    }
+
     function draw() {
       if (st.failed || !st.d) {
         box.innerHTML = '<p class="set-help">Couldn\'t load the Google Calendar settings. Reload the page to try again.</p>';
@@ -1347,6 +1383,7 @@
           ${note ? `<p class="set-gsync is-${note.cls}" data-ref="gsync" role="status">${esc(note.text)}</p>` : ''}` : ''}
         <h3 class="set-gh">Calendars</h3>
         <p class="set-help">One Google calendar per column on the wall, made in the family Gmail and shared with the hub. The hub copies each person's events and tasks to theirs.</p>
+        ${copiesHTML()}
         <ul class="set-gcals" data-ref="gcolumns">${s.columns.map(rowHTML).join('')}</ul>
         <p class="set-help set-gopt">Optional: only if pet or house tasks are often left with nobody in charge</p>
         <ul class="set-gcals" data-ref="goptional">${s.optional.map(rowHTML).join('')}</ul>
@@ -1716,6 +1753,7 @@
     // Hearth person's picker. On 10 both switches read back id, sort_by_guest and for_kids: a row without the change is
     // an error, never the success toast (the database refuses Show to kids on a sorted row, from a tab opened before).
     async function onChange(e) {
+      if (e.target.name === 'gcopies') { await saveCopies(e.target); return; }
       const pick = e.target.closest('[data-hpick]');
       if (pick) { if (pick !== keyNow) await matchTag(pick); return; }
       const sort = e.target.closest('[data-gsort]');
