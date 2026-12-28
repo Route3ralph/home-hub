@@ -596,6 +596,7 @@ Hearth, the kitchen wall display, shows Google calendars only, one column per ca
 
 **What goes where.**
 - An event or task goes on the calendar of the person in charge. Everyone along gets a copy that says who's in charge ("Piano (Taylor)"). An event with 4 or more family members goes once on Family instead.
+- (Migration 0043) To show an event once on the wall, pick **One calendar only** under **An event with several people goes on** (Settings → Google Calendar & Hearth → Calendars): it then goes on the person in charge's calendar alone, naming who's along ("Piano (with Jordan)"); with nobody in charge, or someone in charge with no Hub calendar, on the first person along who has one. The extra copies leave Google within 5 minutes. To turn it on: the site first, then paste `supabase/migrations/0043_calendar_owner_copy.sql` into the SQL editor; no Edge Function or `cron.sql` change (`docs/v1.1-google-calendar.md` §12).
 - A task nobody is in charge of goes on Pets, House or Family, by its category. An event nobody is on goes on Family.
 - Done tasks and skipped days are taken off Google. Late tasks become one line on today ("2 late: Heartworm pill, Nail trim").
 - Private items and health tasks show as "Private item", with no place and no details.

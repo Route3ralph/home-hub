@@ -1781,6 +1781,50 @@ const emailOf = (req) => {
   }
 
   // =====================================================================
+  // 6g. Schema 43 (migration 0043, docs/v1.1-google-calendar.md §12): an event with several people on each person's
+  // calendar (each, the default) or once, on the calendar of the person in charge (owner)
+  // =====================================================================
+  {
+    const rpc43 = Object.assign({}, calendarRpc, hearthRpc, { hub_schema_version: () => 43 });
+    const copiesDb = (copies) => { const d = withHearth(richDb()); d.household[0].calendar_copies = copies; return d; };
+    ({ page, db } = await open({ label: 'copies', db: copiesDb('each'), rpc: rpc43, allowConsole: /status of (400|403|404|500)/ }));
+    await page.waitForSelector('[data-ref="gcopies"]');
+    const radios = () => page.$$eval('input[name="gcopies"]', (rs) => rs.map((r) => `${r.value}:${r.checked}`).join(' '));
+    check('schema 43: Calendars asks where an event with several people goes; each person\'s calendar checked (the default)',
+      (await radios()) === 'each:true owner:false' && (await tc(page, '[data-ref="gcopies"] legend')) === 'An event with several people goes on'
+      && (await page.$$eval('[data-ref="gcopies"] .set-check', (ls) => ls.map((l) => l.textContent.trim()))).join(' | ')
+        === 'Each person\'s calendar (it shows in each of their columns on the wall) | One calendar only: the person in charge\'s, naming who\'s along (with nobody in charge, the first person along)',
+      await radios());
+    const before = db.hhWrites.length;
+    await page.check('input[name="gcopies"][value="owner"]');
+    await page.waitForFunction(() => document.querySelector('input[name="gcopies"][value="owner"]') && !document.querySelector('input[name="gcopies"]').disabled);
+    await page.waitForTimeout(200);
+    check('one calendar only: one update of the household, calendar_copies owner, guarded by updated_at; says so',
+      db.hhWrites.length === before + 1 && same(db.hhWrites.slice(-1)[0].body, { calendar_copies: 'owner' }) && /updated_at=eq\./.test(db.hhWrites.slice(-1)[0].url)
+      && db.household[0].calendar_copies === 'owner'
+      && (await lastToast(page)) === 'Events with several people: one copy, on the calendar of the person in charge. Google follows within 5 minutes.',
+      `${JSON.stringify(db.hhWrites.slice(-1)[0])} ${await lastToast(page)}`);
+    check('... and the card redraws with it checked', (await radios()) === 'each:false owner:true', await radios());
+    await page.check('input[name="gcopies"][value="each"]');
+    await page.waitForTimeout(400);
+    check('back to each person\'s calendar: saved and said', db.household[0].calendar_copies === 'each'
+      && (await lastToast(page)) === 'Events with several people: a copy on each person\'s calendar. Google follows within 5 minutes.', await lastToast(page));
+    await page.context().close();
+
+    ({ page, db } = await open({ label: 'copies-member', email: 'sam@example.com', db: copiesDb('owner'), rpc: rpc43, allowConsole: /status of (400|403|404|500)/ }));
+    await page.waitForSelector('[data-ref="gcopies"]');
+    check('a member reads it as a line, with nothing to change',
+      (await tc(page, '[data-ref="gcopies"]')) === 'An event with several people goes on one calendar only: the person in charge\'s, naming who\'s along.'
+      && !(await page.$('input[name="gcopies"]')), await tc(page, '[data-ref="gcopies"]'));
+    await page.context().close();
+
+    ({ page } = await open({ label: 'copies-42', db: copiesDb('each'), rpc: Object.assign({}, rpc43, { hub_schema_version: () => 42 }), allowConsole: /status of (400|403|404|500)/ }));
+    await page.waitForSelector('[data-ref="gcolumns"]');
+    check('schema 42: no choice (the database can\'t keep it yet)', !(await page.$('[data-ref="gcopies"]')));
+    await page.context().close();
+  }
+
+  // =====================================================================
   // 7. v1 mode: no Settings page
   // =====================================================================
   ({ page } = await open({ label: 'v1', v1: true, path: '/#/settings' }));
